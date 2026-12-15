@@ -211,12 +211,21 @@ class ChatService:
         ):
             conversation.status = "ai_active"
 
-        if result.get("booking_result") and result["booking_result"].get("ok"):
-            self.events.emit_booking_created(
-                business_id=business.id,
-                booking_result=result["booking_result"],
-                conversation_id=conversation.id,
-            )
+        booking_res = result.get("booking_result") or {}
+        if booking_res.get("ok"):
+            if booking_res.get("status") == "cancelled" and booking_res.get("booking_id") is not None:
+                self.events.emit_booking_cancelled(
+                    business_id=business.id,
+                    booking_id=booking_res["booking_id"],
+                    conversation_id=conversation.id,
+                    extra_payload=booking_res,
+                )
+            else:
+                self.events.emit_booking_created(
+                    business_id=business.id,
+                    booking_result=booking_res,
+                    conversation_id=conversation.id,
+                )
 
         reply_time = datetime.now(timezone.utc)
         assistant_msg = Message(

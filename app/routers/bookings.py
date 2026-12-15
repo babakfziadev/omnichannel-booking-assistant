@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Booking
 from app.schemas import BookingResponse, BookingStatus
+from app.services.event_pipeline import EventPipeline
 
 router = APIRouter(prefix="/api/v1/bookings", tags=["Bookings"])
 
@@ -37,6 +38,13 @@ def update_booking_status(
     if not booking:
         raise HTTPException(status_code=404, detail="Booking not found.")
 
+    previous_status = booking.status
     booking.status = payload.status
+    if payload.status == "cancelled" and previous_status != "cancelled":
+        EventPipeline(db).emit_booking_cancelled(
+            business_id=booking.business_id,
+            booking_id=booking.id,
+            conversation_id=booking.conversation_id,
+        )
     db.commit()
     return {"id": booking.id, "status": booking.status}

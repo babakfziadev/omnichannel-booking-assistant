@@ -117,7 +117,11 @@ def _fallback_synthesize(state: AgentState) -> str:
     booking_result = state.get("booking_result") or {}
     if booking_result.get("ok"):
         b = booking_result
-        return f"Booking confirmed (#{b['booking_id']}) from {b['start_at']} to {b['end_at']}."
+        if b.get("status") == "cancelled":
+            return f"Booking #{b.get('booking_id')} has been cancelled."
+        if "start_at" in b and "end_at" in b:
+            return f"Booking confirmed (#{b['booking_id']}) from {b['start_at']} to {b['end_at']}."
+        return f"Booking #{b.get('booking_id')} updated successfully."
     if booking_result.get("error"):
         available = state.get("available_slots") or []
         if available:

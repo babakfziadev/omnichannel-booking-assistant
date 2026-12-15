@@ -178,3 +178,54 @@ def test_booking_creation_and_conflict_prevention(client: TestClient):
     feed = feed_res.json()
     assert feed["unread_notifications_count"] >= 1
     assert any(n["event_type"] == "booking_created" for n in feed["notifications"])
+
+
+def test_booking_cancellation_and_slot_release(client: TestClient):
+    created = client.post(
+        "/api/v1/webhooks/webchat",
+        json={
+            "business_slug": "iran-skin-clinic",
+            "user_id": "web-test-30",
+            "customer_name": "Sara",
+            "message": "Please book Consultation on 2026-12-16 at 10:00.",
+            "provider_message_id": "msg-book-test-30",
+        },
+    )
+    assert created.status_code == 200
+    if created.json().get("metadata", {}).get("status") == "waiting_slot_confirmation":
+        confirm = client.post(
+            "/api/v1/webhooks/webchat",
+            json={
+                "business_slug": "iran-skin-clinic",
+                "user_id": "web-test-30",
+                "customer_name": "Sara",
+                "message": "Yes, please confirm Consultation on 2026-12-16 at 10:00.",
+                "provider_message_id": "msg-book-test-30-confirm",
+            },
+        )
+        assert confirm.status_code == 200
+
+    bookings = client.get("/api/v1/bookings", params={"business_id": 1}).json()
+    assert len(bookings) == 1
+    booking_id = bookings[0]["id"]
+
+    cancel_res = client.post(
+        "/api/v1/webhooks/webchat",
+        json={
+            "business_slug": "iran-skin-clinic",
+            "user_id": "web-test-30",
+            "customer_name": "Sara",
+            "message": f"Please cancel booking #{booking_id}.",
+            "provider_message_id": "msg-cancel-test-30",
+        },
+    )
+    assert cancel_res.status_code == 200
+
+    cancelled_bookings = client.get(
+        "/api/v1/bookings",
+        params={"business_id": 1, "status": "cancelled"},
+    ).json()
+    assert any(b["id"] == booking_id and b["status"] == "cancelled" for b in cancelled_bookings)
+
+    feed = client.get("/api/v1/realtime/feed", params={"business_id": 1}).json()
+    assert any(n["event_type"] == "booking_cancelled" for n in feed["notifications"])
