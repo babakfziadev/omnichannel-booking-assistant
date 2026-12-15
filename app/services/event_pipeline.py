@@ -129,10 +129,12 @@ class EventPipeline:
             "notifications": [
                 {
                     "id": n.id,
+                    "business_id": n.business_id,
                     "conversation_id": n.conversation_id,
                     "booking_id": n.booking_id,
                     "event_type": n.event_type,
                     "payload_json": n.payload_json,
+                    "is_read": n.is_read,
                     "created_at": n.created_at,
                 }
                 for n in notifications

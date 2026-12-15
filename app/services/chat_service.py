@@ -8,7 +8,8 @@ from app.channels.base import InboundMessage, OutboundMessage
 from app.channels.instagram import InstagramChannelAdapter
 from app.channels.webchat import WebChannelAdapter
 from app.channels.whatsapp import WhatsAppChannelAdapter
-from app.models import Business, Conversation, Customer, Message, OperatorNotification
+from app.models import Business, Conversation, Customer, Message
+from app.services.event_pipeline import EventPipeline
 
 
 class ChatService:
@@ -16,6 +17,7 @@ class ChatService:
 
     def __init__(self, db: Session) -> None:
         self.db = db
+        self.events = EventPipeline(db)
         self.adapters = {
             "webchat": WebChannelAdapter(),
             "web": WebChannelAdapter(),
@@ -193,17 +195,13 @@ class ChatService:
 
         if result.get("requires_handoff") or result.get("intent") == "human_handoff":
             conversation.status = "human_handoff"
-            notif = OperatorNotification(
+            self.events.emit_handoff(
                 business_id=business.id,
                 conversation_id=conversation.id,
-                event_type="new_handoff",
-                payload_json={
-                    "channel": inbound.channel,
-                    "customer_id": customer.id,
-                    "reason": result.get("handoff_reason") or "Escalated to operator.",
-                },
+                customer_id=customer.id,
+                channel=inbound.channel,
+                reason=result.get("handoff_reason") or "Escalated to operator.",
             )
-            self.db.add(notif)
         elif result.get("available_slots") and not (
             result.get("booking_result") and result["booking_result"].get("ok")
         ):
@@ -214,15 +212,11 @@ class ChatService:
             conversation.status = "ai_active"
 
         if result.get("booking_result") and result["booking_result"].get("ok"):
-            booking_id = result["booking_result"].get("booking_id")
-            notif = OperatorNotification(
+            self.events.emit_booking_created(
                 business_id=business.id,
+                booking_result=result["booking_result"],
                 conversation_id=conversation.id,
-                booking_id=booking_id,
-                event_type="booking_created",
-                payload_json=result["booking_result"],
             )
-            self.db.add(notif)
 
         reply_time = datetime.now(timezone.utc)
         assistant_msg = Message(
