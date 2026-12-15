@@ -7,6 +7,11 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Conversation, Customer, Message, OperatorNotification
+from app.schemas import (
+    ConversationStatus,
+    MessageResponse,
+    OperatorNotificationResponse,
+)
 
 router = APIRouter(prefix="/api/v1/conversations", tags=["Conversations & Operator"])
 
@@ -18,14 +23,14 @@ class OperatorReplyRequest(BaseModel):
 
 
 class ConversationStatusUpdate(BaseModel):
-    status: str = Field(pattern="^(ai_active|waiting_slot_confirmation|human_handoff|closed)$")
+    status: ConversationStatus
     assigned_staff_id: int | None = None
 
 
 @router.get("")
 def list_conversations(
     business_id: int = Query(default=1, ge=1),
-    status: str | None = Query(default=None),
+    status: ConversationStatus | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
     query = db.query(Conversation).filter(Conversation.business_id == business_id)
@@ -53,11 +58,11 @@ def list_conversations(
     return result
 
 
-@router.get("/{conversation_id}/messages")
+@router.get("/{conversation_id}/messages", response_model=list[MessageResponse])
 def get_conversation_messages(
     conversation_id: int,
     db: Session = Depends(get_db),
-) -> list[dict[str, Any]]:
+) -> list[MessageResponse]:
     conv = db.query(Conversation).filter(Conversation.id == conversation_id).first()
     if not conv:
         raise HTTPException(status_code=404, detail="Conversation not found.")
@@ -68,19 +73,7 @@ def get_conversation_messages(
         .order_by(Message.created_at.asc(), Message.id.asc())
         .all()
     )
-    return [
-        {
-            "id": msg.id,
-            "business_id": msg.business_id,
-            "conversation_id": msg.conversation_id,
-            "direction": msg.direction,
-            "channel": msg.channel,
-            "provider_message_id": msg.provider_message_id,
-            "content": msg.content,
-            "created_at": msg.created_at,
-        }
-        for msg in messages
-    ]
+    return [MessageResponse.model_validate(msg) for msg in messages]
 
 
 @router.post("/{conversation_id}/reply")
@@ -139,30 +132,18 @@ def update_conversation_status(
     return {"id": conv.id, "status": conv.status, "assigned_staff_id": conv.assigned_staff_id}
 
 
-@router.get("/notifications/list")
+@router.get("/notifications/list", response_model=list[OperatorNotificationResponse])
 def list_notifications(
     business_id: int = Query(default=1, ge=1),
     unread_only: bool = Query(default=False),
     db: Session = Depends(get_db),
-) -> list[dict[str, Any]]:
+) -> list[OperatorNotificationResponse]:
     query = db.query(OperatorNotification).filter(OperatorNotification.business_id == business_id)
     if unread_only:
         query = query.filter(OperatorNotification.is_read.is_(False))
 
     items = query.order_by(OperatorNotification.created_at.desc()).all()
-    return [
-        {
-            "id": n.id,
-            "business_id": n.business_id,
-            "conversation_id": n.conversation_id,
-            "booking_id": n.booking_id,
-            "event_type": n.event_type,
-            "payload_json": n.payload_json,
-            "is_read": n.is_read,
-            "created_at": n.created_at,
-        }
-        for n in items
-    ]
+    return [OperatorNotificationResponse.model_validate(n) for n in items]
 
 
 @router.post("/notifications/{notification_id}/read")

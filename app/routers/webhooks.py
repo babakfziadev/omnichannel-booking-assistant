@@ -2,23 +2,15 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.channels.base import InboundMessage
 from app.database import get_db
 from app.models import Business, ProcessedWebhookEvent
+from app.schemas import WebChatRequest, WebhookResponse
 from app.services.chat_service import ChatService
 
 router = APIRouter(prefix="/api/v1/webhooks", tags=["Webhooks & Webchat"])
-
-
-class WebChatRequest(BaseModel):
-    business_slug: str = Field(default="iran-skin-clinic")
-    user_id: str = Field(min_length=1)
-    customer_name: str | None = None
-    message: str = Field(min_length=1)
-    provider_message_id: str | None = None
 
 
 def _extract_event_id(channel: str, payload: dict[str, Any]) -> str | None:
@@ -80,8 +72,8 @@ def _record_event_if_new(
     return True
 
 
-@router.post("/webchat")
-def handle_webchat(payload: WebChatRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
+@router.post("/webchat", response_model=WebhookResponse)
+def handle_webchat(payload: WebChatRequest, db: Session = Depends(get_db)) -> WebhookResponse:
     service = ChatService(db)
     adapter = service.get_adapter("webchat")
     raw_payload = payload.model_dump()
@@ -92,7 +84,7 @@ def handle_webchat(payload: WebChatRequest, db: Session = Depends(get_db)) -> di
     business = service._resolve_business(inbound.business_slug)
     event_id = _extract_event_id("webchat", raw_payload)
     if not _record_event_if_new(db, business.id, "webchat", event_id):
-        return {"status": "duplicate_ignored", "channel": "webchat", "event_id": event_id}
+        return WebhookResponse(status="duplicate_ignored", channel="webchat", event_id=event_id)
 
     try:
         outbound = service.process_inbound(inbound)
@@ -100,13 +92,13 @@ def handle_webchat(payload: WebChatRequest, db: Session = Depends(get_db)) -> di
         db.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    return {
-        "status": "ok",
-        "channel": outbound.channel,
-        "recipient_id": outbound.external_user_id,
-        "reply": outbound.text,
-        "metadata": outbound.metadata,
-    }
+    return WebhookResponse(
+        status="ok",
+        channel=outbound.channel,
+        recipient_id=outbound.external_user_id,
+        reply=outbound.text,
+        metadata=outbound.metadata,
+    )
 
 
 @router.get("/{channel}")
@@ -127,12 +119,12 @@ def verify_webhook(
     }
 
 
-@router.post("/{channel}")
+@router.post("/{channel}", response_model=WebhookResponse)
 def handle_channel_webhook(
     channel: str,
     payload: dict[str, Any],
     db: Session = Depends(get_db),
-) -> dict[str, Any]:
+) -> WebhookResponse:
     if channel not in ("whatsapp", "instagram", "webchat"):
         raise HTTPException(status_code=400, detail=f"Unsupported channel: {channel}")
 
@@ -140,12 +132,12 @@ def handle_channel_webhook(
     adapter = service.get_adapter(channel)
     inbound: InboundMessage | None = adapter.parse_inbound(payload)
     if not inbound:
-        return {"status": "ignored", "reason": "No actionable message in payload."}
+        return WebhookResponse(status="ignored", reason="No actionable message in payload.")
 
     business: Business = service._resolve_business(inbound.business_slug)
     event_id = _extract_event_id(channel, payload)
     if not _record_event_if_new(db, business.id, channel, event_id):
-        return {"status": "duplicate_ignored", "channel": channel, "event_id": event_id}
+        return WebhookResponse(status="duplicate_ignored", channel=channel, event_id=event_id)
 
     try:
         outbound = service.process_inbound(inbound)
@@ -153,11 +145,11 @@ def handle_channel_webhook(
         db.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    return {
-        "status": "ok",
-        "channel": outbound.channel,
-        "recipient_id": outbound.external_user_id,
-        "reply": outbound.text,
-        "outbound_payload": outbound.metadata,
-        "metadata": outbound.metadata,
-    }
+    return WebhookResponse(
+        status="ok",
+        channel=outbound.channel,
+        recipient_id=outbound.external_user_id,
+        reply=outbound.text,
+        outbound_payload=outbound.metadata,
+        metadata=outbound.metadata,
+    )
