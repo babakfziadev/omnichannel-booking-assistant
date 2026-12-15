@@ -14,7 +14,10 @@ from app.agent.tools import (
     create_booking_tool,
     list_services_and_staff,
 )
-from app.config import settings
+
+from app.config import get_settings
+
+settings = get_settings()
 
 
 def _build_chat_model() -> ChatOpenAI | None:
@@ -194,7 +197,8 @@ def build_agent_graph(db: Session):
             return {"reply_text": state["reply_text"]}
 
         if llm is None:
-            if state.get("booking_result", {}).get("ok"):
+            booking_result = state.get("booking_result") or {}
+            if booking_result.get("ok"):            
                 b = state["booking_result"]
                 return {"reply_text": f"Booking confirmed (#{b['booking_id']}) from {b['start_at']} to {b['end_at']}."}
             if state.get("available_slots"):
