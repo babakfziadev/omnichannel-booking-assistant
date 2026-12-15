@@ -6,7 +6,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-# اطمینان از اینکه ریشه پروژه در sys.path باشد هنگام اجرای مستقیم اسکریپت
+# Ensure the project root is on sys.path when running the script directly.
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
@@ -143,28 +143,28 @@ def run_seed() -> None:
             timezone="Asia/Tehran",
         )
 
-        # دو ارائه‌دهنده خدمات با برنامه متفاوت
+        # Two service providers with distinct schedules.
         dr_rad = get_or_create_staff(db, business.id, "دکتر سارا راد", role="provider")
         dr_karimi = get_or_create_staff(db, business.id, "دکتر علی کریمی", role="provider")
 
-        # خدمات نمونه
+        # Sample services.
         consult = get_or_create_service(db, business.id, "مشاوره تخصصی پوست", 30, Decimal("500000"))
         facial = get_or_create_service(db, business.id, "فیشال و پاکسازی عمقی", 60, Decimal("1500000"))
         laser = get_or_create_service(db, business.id, "لیزر درمانی", 45, Decimal("1200000"))
 
-        # تخصیص خدمات به پرسنل
+        # Assign services to staff members.
         ensure_staff_service(db, business.id, dr_rad.id, consult.id)
         ensure_staff_service(db, business.id, dr_rad.id, facial.id)
 
         ensure_staff_service(db, business.id, dr_karimi.id, consult.id)
         ensure_staff_service(db, business.id, dr_karimi.id, laser.id)
 
-        # برنامه کاری هفتگی (0=دوشنبه .. 6=یکشنبه در پایتون weekday())
-        # دکتر راد: دوشنبه، چهارشنبه، پنج‌شنبه (0, 2, 3) ساعت 10:00 تا 16:00
+        # Weekly schedule (0=Monday .. 6=Sunday in Python weekday()).
+        # Dr. Rad: Mon, Wed, Thu (0, 2, 3) from 10:00 to 16:00.
         for day in (0, 2, 3):
             ensure_schedule(db, business.id, dr_rad.id, day, time(10, 0), time(16, 0), 30)
 
-        # دکتر کریمی: سه‌شنبه، چهارشنبه، شنبه (1, 2, 5) ساعت 12:00 تا 19:00
+        # Dr. Karimi: Tue, Wed, Sat (1, 2, 5) from 12:00 to 19:00.
         for day in (1, 2, 5):
             ensure_schedule(db, business.id, dr_karimi.id, day, time(12, 0), time(19, 0), 30)
 
