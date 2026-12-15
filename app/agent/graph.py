@@ -1,4 +1,5 @@
 import json
+import re
 from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -14,7 +15,6 @@ from app.agent.tools import (
     create_booking_tool,
     list_services_and_staff,
 )
-
 from app.config import get_settings
 
 settings = get_settings()
@@ -34,46 +34,100 @@ def _build_chat_model() -> ChatOpenAI | None:
 
 
 def _fallback_extract(state: AgentState) -> dict[str, Any]:
-    text = (state.get("user_message") or "").lower()
+    raw_text = state.get("user_message") or ""
+    text = raw_text.lower()
+    existing_ctx = state.get("context") or {}
+
+    date_match = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", raw_text)
+    time_match = re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)\b", raw_text)
+    booking_id_match = re.search(r"(?:booking\s*#?|#)\s*(\d+)", text)
+
+    target_date = date_match.group(1) if date_match else None
+    preferred_time = (
+        f"{int(time_match.group(1)):02d}:{time_match.group(2)}"
+        if time_match
+        else None
+    )
+    booking_id = int(booking_id_match.group(1)) if booking_id_match else None
+
+    service_name = None
+    if "فیشال" in raw_text or "پاکسازی" in raw_text or "facial" in text:
+        service_name = "فیشال و پاکسازی عمقی"
+    elif "لیزر" in raw_text or "laser" in text:
+        service_name = "لیزر درمانی"
+    elif "مشاوره" in raw_text or "consult" in text:
+        service_name = "مشاوره تخصصی پوست"
+
+    slots = {
+        "service_name": service_name,
+        "staff_name": None,
+        "target_date": target_date,
+        "preferred_time": preferred_time,
+        "booking_id": booking_id,
+    }
+    merged_context = {**existing_ctx, **{k: v for k, v in slots.items() if v is not None}}
+
     handoff_keywords = ("human", "operator", "agent", "manager", "secretary", "complaint")
     if any(word in text for word in handoff_keywords):
         return {
             "intent": "human_handoff",
-            "extracted_slots": {},
+            "extracted_slots": slots,
+            "context": merged_context,
             "requires_handoff": True,
             "handoff_reason": "User requested human assistance.",
         }
 
-    if "cancel" in text:
+    if "cancel" in text or "لغو" in raw_text:
         return {
             "intent": "cancel_booking",
-            "extracted_slots": {},
+            "extracted_slots": slots,
+            "context": merged_context,
             "requires_handoff": False,
             "handoff_reason": None,
         }
 
-    if "book" in text or "appointment" in text or "reserve" in text:
+    if any(k in text for k in ("book", "appointment", "reserve")) or any(k in raw_text for k in ("رزرو", "نوبت")):
         return {
             "intent": "book_appointment",
-            "extracted_slots": {},
+            "extracted_slots": slots,
+            "context": merged_context,
             "requires_handoff": False,
             "handoff_reason": None,
         }
 
-    if "slot" in text or "available" in text or "schedule" in text or "time" in text:
+    if any(k in text for k in ("slot", "available", "schedule", "time")) or any(k in raw_text for k in ("ساعت", "زمان", "خالی", "وقت")):
         return {
             "intent": "check_slots",
-            "extracted_slots": {},
+            "extracted_slots": slots,
+            "context": merged_context,
             "requires_handoff": False,
             "handoff_reason": None,
         }
 
     return {
         "intent": "general_inquiry",
-        "extracted_slots": {},
+        "extracted_slots": slots,
+        "context": merged_context,
         "requires_handoff": False,
         "handoff_reason": None,
     }
+
+
+def _fallback_synthesize(state: AgentState) -> str:
+    booking_result = state.get("booking_result") or {}
+    if booking_result.get("ok"):
+        b = booking_result
+        return f"Booking confirmed (#{b['booking_id']}) from {b['start_at']} to {b['end_at']}."
+    if booking_result.get("error"):
+        available = state.get("available_slots") or []
+        if available:
+            sample_times = ", ".join(s.get("start_local", "") for s in available[:5])
+            return f"{booking_result['error']} Available times: {sample_times}."
+        return booking_result["error"]
+    if state.get("available_slots"):
+        count = len(state["available_slots"])
+        return f"Found {count} available slot(s) for the requested date."
+    return "How can I help you with your appointment or inquiry today?"
 
 
 def build_agent_graph(db: Session):
@@ -86,16 +140,20 @@ def build_agent_graph(db: Session):
         catalog = list_services_and_staff(db, state["business_id"])
         payload = {
             "user_message": state.get("user_message", ""),
-            "history": state.get("history", [])[-8:],
-            "context": state.get("context", {}),
+            "history": (state.get("history") or [])[-8:],
+            "context": state.get("context") or {},
             "available_catalog": catalog,
         }
-        response = llm.invoke(
-            [
-                SystemMessage(content=INTENT_AND_SLOT_SYSTEM_PROMPT),
-                HumanMessage(content=json.dumps(payload, ensure_ascii=False)),
-            ]
-        )
+        try:
+            response = llm.invoke(
+                [
+                    SystemMessage(content=INTENT_AND_SLOT_SYSTEM_PROMPT),
+                    HumanMessage(content=json.dumps(payload, ensure_ascii=False)),
+                ]
+            )
+        except Exception:
+            return _fallback_extract(state)
+
         raw = response.content if isinstance(response.content, str) else str(response.content)
         cleaned = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
 
@@ -112,7 +170,7 @@ def build_agent_graph(db: Session):
             "preferred_time": parsed.get("preferred_time"),
             "booking_id": parsed.get("booking_id"),
         }
-        merged_context = {**state.get("context", {}), **{k: v for k, v in slots.items() if v is not None}}
+        merged_context = {**(state.get("context") or {}), **{k: v for k, v in slots.items() if v is not None}}
 
         return {
             "intent": intent,
@@ -133,7 +191,7 @@ def build_agent_graph(db: Session):
         return "synthesize"
 
     def slots_and_booking_node(state: AgentState) -> dict[str, Any]:
-        slots = {**state.get("context", {}), **state.get("extracted_slots", {})}
+        slots = {**(state.get("context") or {}), **(state.get("extracted_slots") or {})}
         target_date = slots.get("target_date")
         service_name = slots.get("service_name")
         staff_name = slots.get("staff_name")
@@ -167,6 +225,16 @@ def build_agent_graph(db: Session):
                     staff_id=matched["staff_id"],
                     conversation_id=state.get("conversation_id"),
                 )
+            else:
+                booking_result = {
+                    "ok": False,
+                    "error": f"Requested time {preferred_time} is not available on {target_date}.",
+                }
+        elif state.get("intent") == "book_appointment" and not available:
+            booking_result = {
+                "ok": False,
+                "error": f"No available slots found on {target_date}.",
+            }
 
         return {
             "available_slots": available,
@@ -174,7 +242,7 @@ def build_agent_graph(db: Session):
         }
 
     def cancel_node(state: AgentState) -> dict[str, Any]:
-        slots = {**state.get("context", {}), **state.get("extracted_slots", {})}
+        slots = {**(state.get("context") or {}), **(state.get("extracted_slots") or {})}
         booking_id = slots.get("booking_id")
         if not booking_id:
             return {"booking_result": {"ok": False, "error": "Missing booking_id."}}
@@ -197,32 +265,28 @@ def build_agent_graph(db: Session):
             return {"reply_text": state["reply_text"]}
 
         if llm is None:
-            booking_result = state.get("booking_result") or {}
-            if booking_result.get("ok"):            
-                b = state["booking_result"]
-                return {"reply_text": f"Booking confirmed (#{b['booking_id']}) from {b['start_at']} to {b['end_at']}."}
-            if state.get("available_slots"):
-                count = len(state["available_slots"])
-                return {"reply_text": f"Found {count} available slot(s) for the requested date."}
-            return {"reply_text": "How can I help you with your appointment or inquiry today?"}
+            return {"reply_text": _fallback_synthesize(state)}
 
         catalog = list_services_and_staff(db, state["business_id"])
         summary_input = {
             "user_message": state.get("user_message", ""),
             "intent": state.get("intent"),
             "extracted_slots": state.get("extracted_slots", {}),
-            "available_slots": state.get("available_slots", [])[:10],
+            "available_slots": (state.get("available_slots") or [])[:10],
             "booking_result": state.get("booking_result"),
             "catalog": catalog,
         }
-        res = llm.invoke(
-            [
-                SystemMessage(content=RESPONSE_SYNTHESIS_SYSTEM_PROMPT),
-                HumanMessage(content=json.dumps(summary_input, ensure_ascii=False)),
-            ]
-        )
-        reply = res.content if isinstance(res.content, str) else str(res.content)
-        return {"reply_text": reply.strip()}
+        try:
+            res = llm.invoke(
+                [
+                    SystemMessage(content=RESPONSE_SYNTHESIS_SYSTEM_PROMPT),
+                    HumanMessage(content=json.dumps(summary_input, ensure_ascii=False)),
+                ]
+            )
+            reply = res.content if isinstance(res.content, str) else str(res.content)
+            return {"reply_text": reply.strip()}
+        except Exception:
+            return {"reply_text": _fallback_synthesize(state)}
 
     builder = StateGraph(AgentState)
     builder.add_node("analyze", analyze_node)
