@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Omnichannel Booking & Cancellation Demo</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel-2);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    .config-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      direction: ltr;
+    }
+
+    .config-bar input,
+    .config-bar select,
+    button {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 0.85rem;
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      transition: background 0.15s ease, opacity 0.15s ease;
+    }
+
+    button:hover {
+      background: #283548;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #082f49;
+      border-color: var(--accent);
+    }
+
+    button.primary:hover {
+      background: var(--accent-hover);
+    }
+
+    button.danger {
+      background: rgba(239, 68, 68, 0.15);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+
+    button.danger:hover {
+      background: rgba(239, 68, 68, 0.28);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 18px;
+      padding: 18px 24px;
+      max-width: 1440px;
+      margin: 0 auto;
+    }
+
+    @media (max-width: 980px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .card-header h2 {
+      margin: 0;
+      font-size: 0.98rem;
+    }
+
+    .chat-log {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      height: 360px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .msg {
+      padding: 10px 12px;
+      border-radius: 10px;
+      max-width: 88%;
+      font-size: 0.9rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .msg.user {
+      align-self: flex-start;
+      background: #1d4ed8;
+      color: #fff;
+    }
+
+    .msg.bot {
+      align-self: flex-end;
+      background: #273549;
+      border: 1px solid var(--border);
+    }
+
+    .msg.meta-only {
+      align-self: center;
+      background: #172033;
+      color: var(--muted);
+      font-size: 0.8rem;
+      max-width: 100%;
+    }
+
+    .msg-meta {
+      margin-top: 6px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      direction: ltr;
+      text-align: left;
+    }
+
+    .quick-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .quick-actions button {
+      font-size: 0.78rem;
+      padding: 5px 9px;
+      direction: ltr;
+    }
+
+    .composer {
+      display: flex;
+      gap: 8px;
+    }
+
+    .composer input {
+      flex: 1;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+      direction: ltr;
+    }
+
+    .list-box {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 260px;
+      overflow-y: auto;
+    }
+
+    .item {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.84rem;
+      direction: ltr;
+      text-align: left;
+    }
+
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .badge.confirmed {
+      background: rgba(34, 197, 94, 0.18);
+      color: #86efac;
+    }
+
+    .badge.cancelled {
+      background: rgba(239, 68, 68, 0.18);
+      color: #fca5a5;
+    }
+
+    .badge.pending,
+    .badge.other {
+      background: rgba(245, 158, 11, 0.18);
+      color: #fcd34d;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .row-controls {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      direction: ltr;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>دموی رزرو و لغو نوبت (Simulated Channel Webhook + Live State)</h1>
+    <div class="config-bar">
+      <input id="businessId" type="number" value="1" min="1" title="business_id" style="width: 72px;" />
+      <input id="businessSlug" type="text" value="iran-skin-clinic" title="business_slug" style="width: 155px;" />
+      <input id="userId" type="text" value="demo-web-user-1" title="user_id" style="width: 155px;" />
+      <select id="channelLabel" title="Simulated channel label">
+        <option value="webchat">webchat (simulated)</option>
+        <option value="whatsapp">whatsapp (simulated)</option>
+        <option value="instagram">instagram (simulated)</option>
+      </select>
+      <button id="refreshAllBtn" type="button">Refresh Data</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="card">
+      <div class="card-header">
+        <h2>شبیه‌ساز پیام کاربر (Webhook)</h2>
+        <span id="lastMsgId" class="muted" style="direction: ltr;">msg_id: -</span>
+      </div>
+
+      <div class="quick-actions">
+        <button type="button" data-sample="Please book Consultation on 2026-12-16 at 10:30.">Book 10:30</button>
+        <button type="button" data-sample="Please cancel booking #3.">Cancel #3</button>
+        <button type="button" data-sample="I want to speak with a human operator.">Handoff</button>
+      </div>
+
+      <div id="chatLog" class="chat-log">
+        <div class="msg meta-only">پیام خود را بفرستید تا نیت، رزرو/لغو و وضعیت مکالمه بررسی شود.</div>
+      </div>
+
+      <form id="chatForm" class="composer">
+        <input
+          id="messageInput"
+          type="text"
+          placeholder="e.g. Please book Consultation on 2026-12-16 at 10:30."
+          required
+        />
+        <button class="primary" type="submit">Send</button>
+      </form>
+    </section>
+
+    <div style="display: flex; flex-direction: column; gap: 18px;">
+      <section class="card">
+        <div class="card-header">
+          <h2>رزروها (REST API)</h2>
+          <div class="row-controls">
+            <select id="statusFilter">
+              <option value="">all</option>
+              <option value="confirmed">confirmed</option>
+              <option value="cancelled">cancelled</option>
+            </select>
+            <button id="loadBookingsBtn" type="button">Reload</button>
+          </div>
+        </div>
+        <div id="bookingsList" class="list-box">
+          <div class="muted">در حال بارگذاری...</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>فید رویدادهای بلادرنگ (Realtime Feed)</h2>
+          <button id="loadFeedBtn" type="button">Reload Feed</button>
+        </div>
+        <div id="feedList" class="list-box">
+          <div class="muted">در حال بارگذاری...</div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const chatLog = document.getElementById("chatLog");
+    const chatForm = document.getElementById("chatForm");
+    const messageInput = document.getElementById("messageInput");
+    const bookingsList = document.getElementById("bookingsList");
+    const feedList = document.getElementById("feedList");
+    const statusFilter = document.getElementById("statusFilter");
+    const lastMsgIdEl = document.getElementById("lastMsgId");
+
+    let seq = 1;
+
+    function getConfig() {
+      return {
+        businessId: Number(document.getElementById("businessId").value || 1),
+        businessSlug: document.getElementById("businessSlug").value.trim() || "iran-skin-clinic",
+        userId: document.getElementById("userId").value.trim() || "demo-web-user-1",
+        channelLabel: document.getElementById("channelLabel").value,
+      };
+    }
+
+    function appendMessage(role, text, metaText = "") {
+      const div = document.createElement("div");
+      div.className = `msg ${role}`;
+      div.textContent = text;
+      if (metaText) {
+        const meta = document.createElement("div");
+        meta.className = "msg-meta";
+        meta.textContent = metaText;
+        div.appendChild(meta);
+      }
+      chatLog.appendChild(div);
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+
+    async function sendWebhookMessage(message) {
+      const cfg = getConfig();
+      const providerMessageId = `ui-${cfg.channelLabel}-${Date.now()}-${seq++}`;
+      lastMsgIdEl.textContent = `msg_id: ${providerMessageId}`;
+
+      appendMessage("user", message, `simulated channel: ${cfg.channelLabel} | id: ${providerMessageId}`);
+
+      try {
+        const res = await fetch("/api/v1/webhooks/webchat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            business_slug: cfg.businessSlug,
+            user_id: cfg.userId,
+            customer_name: "Babak",
+            message,
+            provider_message_id: providerMessageId,
+          }),
+        });
+        const data = await res.json();
+        const replyText = data.reply || JSON.stringify(data);
+        const metaStr = `status: ${data.status ?? "-"} | intent: ${data.metadata?.intent ?? "-"} | conv: ${data.metadata?.conversation_id ?? "-"}`;
+        appendMessage("bot", replyText, metaStr);
+        await Promise.all([loadBookings(), loadFeed()]);
+      } catch (err) {
+        appendMessage("meta-only", `Request error: ${err.message}`);
+      }
+    }
+
+    async function loadBookings() {
+      const cfg = getConfig();
+      const status = statusFilter.value;
+      const params = new URLSearchParams({ business_id: String(cfg.businessId) });
+      if (status) params.set("status", status);
+
+      try {
+        const res = await fetch(`/api/v1/bookings?${params.toString()}`);
+        const data = await res.json();
+        const rows = Array.isArray(data) ? data : (data.items || data.bookings || []);
+
+        if (!rows.length) {
+          bookingsList.innerHTML = `<div class="muted">No bookings found.</div>`;
+          return;
+        }
+
+        bookingsList.innerHTML = "";
+        for (const b of rows) {
+          const el = document.createElement("div");
+          el.className = "item";
+          const badgeClass = ["confirmed", "cancelled", "pending"].includes(b.status) ? b.status : "other";
+          const canCancel = b.status !== "cancelled";
+
+          el.innerHTML = `
+            <div>
+              <div><strong>#${b.id}</strong> — ${b.start_at ?? ""}</div>
+              <div class="muted">customer: ${b.customer_id} | service: ${b.service_id}</div>
+            </div>
+            <div class="row-controls">
+              <span class="badge ${badgeClass}">${b.status}</span>
+              ${canCancel ? `<button class="danger" data-cancel-id="${b.id}">Cancel</button>` : ""}
+            </div>
+          `;
+          bookingsList.appendChild(el);
+        }
+
+        bookingsList.querySelectorAll("[data-cancel-id]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const id = btn.getAttribute("data-cancel-id");
+            await cancelBookingRest(id);
+          });
+        });
+      } catch (err) {
+        bookingsList.innerHTML = `<div class="muted">Error loading bookings: ${err.message}</div>`;
+      }
+    }
+
+    async function cancelBookingRest(bookingId) {
+      try {
+        const res = await fetch(`/api/v1/bookings/${bookingId}/status`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "cancelled" }),
+        });
+        if (!res.ok) {
+          const errText = await res.text();
+          appendMessage("meta-only", `REST cancel #${bookingId} failed (${res.status}): ${errText}`);
+          return;
+        }
+        appendMessage("meta-only", `Booking #${bookingId} cancelled via REST PATCH.`);
+        await Promise.all([loadBookings(), loadFeed()]);
+      } catch (err) {
+        appendMessage("meta-only", `REST cancel error: ${err.message}`);
+      }
+    }
+
+    async function loadFeed() {
+      const cfg = getConfig();
+      try {
+        const res = await fetch(`/api/v1/realtime/feed?business_id=${cfg.businessId}`);
+        const data = await res.json();
+        const notifications = data.notifications || [];
+
+        if (!notifications.length) {
+          feedList.innerHTML = `<div class="muted">No events in realtime feed.</div>`;
+          return;
+        }
+
+        feedList.innerHTML = "";
+        for (const n of notifications) {
+          const el = document.createElement("div");
+          el.className = "item";
+          el.innerHTML = `
+            <div>
+              <div><strong>${n.event_type}</strong> — booking #${n.booking_id ?? "-"}</div>
+              <div class="muted">${JSON.stringify(n.payload_json ?? {})}</div>
+            </div>
+            <span class="muted">${n.created_at ?? ""}</span>
+          `;
+          feedList.appendChild(el);
+        }
+      } catch (err) {
+        feedList.innerHTML = `<div class="muted">Error loading feed: ${err.message}</div>`;
+      }
+    }
+
+    chatForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = messageInput.value.trim();
+      if (!text) return;
+      messageInput.value = "";
+      await sendWebhookMessage(text);
+    });
+
+    document.querySelectorAll("[data-sample]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const sample = btn.getAttribute("data-sample");
+        await sendWebhookMessage(sample);
+      });
+    });
+
+    statusFilter.addEventListener("change", loadBookings);
+    document.getElementById("loadBookingsBtn").addEventListener("click", loadBookings);
+    document.getElementById("loadFeedBtn").addEventListener("click", loadFeed);
+    document.getElementById("refreshAllBtn").addEventListener("click", () => Promise.all([loadBookings(), loadFeed()]));
+
+    Promise.all([loadBookings(), loadFeed()]);
+  </script>
+</body>
+</html>
