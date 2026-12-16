@@ -33,10 +33,21 @@ def _build_chat_model() -> ChatOpenAI | None:
     return ChatOpenAI(**kwargs)
 
 
+def _resolve_service_name(raw_text: str, locale: str | None = None) -> str | None:
+    target_locale = locale or settings.default_locale
+    lowered = raw_text.lower()
+    for service_key, keywords in settings.service_keyword_map.items():
+        if any(kw.lower() in lowered for kw in keywords):
+            labels = settings.service_labels.get(service_key, {})
+            return labels.get(target_locale) or labels.get("en") or service_key
+    return None
+
+
 def _fallback_extract(state: AgentState) -> dict[str, Any]:
     raw_text = state.get("user_message") or ""
     text = raw_text.lower()
     existing_ctx = state.get("context") or {}
+    locale = state.get("locale") or existing_ctx.get("locale") or settings.default_locale
 
     date_match = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", raw_text)
     time_match = re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)\b", raw_text)
@@ -49,14 +60,7 @@ def _fallback_extract(state: AgentState) -> dict[str, Any]:
         else None
     )
     booking_id = int(booking_id_match.group(1)) if booking_id_match else None
-
-    service_name = None
-    if "فیشال" in raw_text or "پاکسازی" in raw_text or "facial" in text:
-        service_name = "فیشال و پاکسازی عمقی"
-    elif "لیزر" in raw_text or "laser" in text:
-        service_name = "لیزر درمانی"
-    elif "مشاوره" in raw_text or "consult" in text:
-        service_name = "مشاوره تخصصی پوست"
+    service_name = _resolve_service_name(raw_text=raw_text, locale=locale)
 
     slots = {
         "service_name": service_name,

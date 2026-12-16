@@ -1,6 +1,30 @@
 from functools import lru_cache
-from pydantic import Field
+import json
+from typing import Any
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+DEFAULT_SERVICE_KEYWORD_MAP: dict[str, list[str]] = {
+    "facial_deep_clean": ["فیشال", "پاکسازی", "facial"],
+    "laser_therapy": ["لیزر", "laser"],
+    "skin_consultation": ["مشاوره", "consult"],
+}
+
+DEFAULT_SERVICE_LABELS: dict[str, dict[str, str]] = {
+    "facial_deep_clean": {
+        "fa": "فیشال و پاکسازی عمقی",
+        "en": "Deep Cleansing Facial",
+    },
+    "laser_therapy": {
+        "fa": "لیزر درمانی",
+        "en": "Laser Therapy",
+    },
+    "skin_consultation": {
+        "fa": "مشاوره تخصصی پوست",
+        "en": "Specialist Skin Consultation",
+    },
+}
 
 
 class Settings(BaseSettings):
@@ -16,6 +40,17 @@ class Settings(BaseSettings):
     app_host: str = Field(default="0.0.0.0", alias="APP_HOST")
     app_port: int = Field(default=8000, alias="APP_PORT")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
+    default_locale: str = Field(default="fa", alias="DEFAULT_LOCALE")
+
+    # Localization & Service Mapping
+    service_keyword_map: dict[str, list[str]] = Field(
+        default_factory=lambda: dict(DEFAULT_SERVICE_KEYWORD_MAP),
+        alias="SERVICE_KEYWORD_MAP",
+    )
+    service_labels: dict[str, dict[str, str]] = Field(
+        default_factory=lambda: {k: dict(v) for k, v in DEFAULT_SERVICE_LABELS.items()},
+        alias="SERVICE_LABELS",
+    )
 
     # PostgreSQL
     postgres_user: str = Field(default="booking_user", alias="POSTGRES_USER")
@@ -45,6 +80,20 @@ class Settings(BaseSettings):
         alias="INSTAGRAM_VERIFY_TOKEN",
     )
     instagram_app_secret: str = Field(default="", alias="INSTAGRAM_APP_SECRET")
+
+    @field_validator("service_keyword_map", mode="before")
+    @classmethod
+    def _parse_service_keyword_map(cls, value: Any) -> Any:
+        if isinstance(value, str) and value.strip():
+            return json.loads(value)
+        return value
+
+    @field_validator("service_labels", mode="before")
+    @classmethod
+    def _parse_service_labels(cls, value: Any) -> Any:
+        if isinstance(value, str) and value.strip():
+            return json.loads(value)
+        return value
 
     @property
     def resolved_database_url(self) -> str:
